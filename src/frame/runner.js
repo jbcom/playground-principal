@@ -72,7 +72,8 @@ export function createRunner({ api, store }) {
           if (signal.aborted) break;
           current = { index, total: steps.length, assetName: step.currentName };
           store.log(`[${index + 1}/${steps.length}] ${step.currentName}`);
-          const entry = { assetName: step.currentName, assetId: step.assetId, rename: step.rename, generate: step.generate, startedAt: new Date().toISOString() };
+          const entry = { assetName: step.currentName, assetId: step.assetId, rename: step.rename, generate: step.generate, startedAt: new Date().toISOString(), newVariantIds: [] };
+          let halt = false;
           try {
             Object.assign(entry, await runStep(step, signal));
             store.log(`${step.currentName}: ${entry.status}${entry.newVariantIds.length ? ` (${entry.newVariantIds.join(', ')})` : ''}`);
@@ -80,17 +81,18 @@ export function createRunner({ api, store }) {
             entry.status = signal.aborted ? 'stopped' : 'failed';
             entry.error = error.message;
             store.log(`${step.currentName}: ${error.message}`, 'error');
-            if (error.afterPress || blockingMessage()) {
-              store.log(error.afterPress && !blockingMessage()
-                ? 'Generate was pressed and may still be running. The run has halted so two generations never overlap.'
-                : 'Playground reported a limit or error. The run has halted.', 'error');
-              record.steps.push(entry);
-              break;
+            const blocked = blockingMessage();
+            if (error.afterPress || blocked) {
+              halt = true;
+              store.log(blocked
+                ? 'Playground reported a limit or error. The run has halted.'
+                : 'Generate was pressed and may still be running. The run has halted so two generations never overlap.', 'error');
             }
           }
           entry.finishedAt = new Date().toISOString();
-          if (!record.steps.includes(entry)) record.steps.push(entry);
+          record.steps.push(entry);
           await db.putRun(record);
+          if (halt) break;
         }
       } finally {
         record.finishedAt = new Date().toISOString();

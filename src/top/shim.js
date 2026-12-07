@@ -64,7 +64,8 @@ function call(op, args) {
   const target = editorWindow();
   if (!target) return Promise.reject(new Error('The Playground editor frame is not on this page'));
   counter += 1;
-  const id = `pp-top-${Date.now().toString(36)}-${counter}`;
+  // Distinct from the frame's `pp-` RPC ids; these only ever travel inside `__pp`.
+  const id = `ppt-${Date.now().toString(36)}-${counter}`;
   return new Promise((resolve, reject) => {
     const limit = TIMEOUTS[op] ?? DEFAULT_TIMEOUT;
     const timer = limit

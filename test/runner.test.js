@@ -33,6 +33,7 @@ describe('runner', () => {
     expect(calls).toEqual(['open A', 'generate']);
     expect(record.steps).toHaveLength(1);
     expect(record.steps[0]).toMatchObject({ assetName: 'A', assetId: '1', status: 'failed' });
+    expect(record.steps[0].finishedAt).toEqual(expect.any(String));
     expect(runner.running).toBe(false);
   });
 });

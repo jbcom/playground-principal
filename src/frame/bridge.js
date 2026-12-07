@@ -49,7 +49,13 @@ export function installBridge() {
     },
   );
 
-  Object.defineProperty(window, 'parent', { configurable: true, enumerable: true, get: () => parentView, set: () => {} });
+  // Keep [Replaceable] semantics: an assignment replaces the property, as it would natively.
+  Object.defineProperty(window, 'parent', {
+    configurable: true,
+    enumerable: true,
+    get: () => parentView,
+    set: (value) => Object.defineProperty(window, 'parent', { value, writable: true, configurable: true, enumerable: true }),
+  });
 
   window.addEventListener(
     'message',
