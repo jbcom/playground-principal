@@ -127,4 +127,30 @@ describe('driver', () => {
     await expect(generateOpenAsset({ timeoutMs: 2000 })).rejects.toThrow(/usage limit/);
     expect(blockingMessage()).toMatch(/usage limit/);
   });
+
+  it('opens a list item scrolled out of view of the asset list', async () => {
+    document.querySelector('[aria-label="Select asset: Sky"]').hidden = true;
+    const sky = document.querySelector('[aria-label="Select asset: Sky"]');
+    sky.addEventListener('click', () => { sky.hidden = false; });
+    await openAsset('Sky');
+    expect(readOpenAsset().name).toBe('Sky');
+  });
+
+  it('opens a list item that carries its name only as text', async () => {
+    const aside = document.querySelector('aside');
+    const item = document.createElement('div');
+    item.setAttribute('role', 'button');
+    item.textContent = ' Moon ';
+    item.addEventListener('click', () => { document.querySelector('[data-testid="asset-name-display"]').textContent = 'Moon'; });
+    aside.append(item);
+    await openAsset('Moon');
+    expect(readOpenAsset().name).toBe('Moon');
+  });
+
+  it('opens the editor from a library row that has no edit button', async () => {
+    document.body.innerHTML = '<button>Manage assets</button><table><tr><td>Sky</td><td>Background</td></tr></table>';
+    document.querySelector('td').addEventListener('click', () => editorFixture('Sky'));
+    await openAsset('Sky');
+    expect(readOpenAsset().name).toBe('Sky');
+  });
 });
