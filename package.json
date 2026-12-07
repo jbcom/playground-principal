@@ -1,0 +1,23 @@
+{
+  "name": "playground-principal",
+  "version": "0.0.0",
+  "private": true,
+  "description": "Unofficial Chrome extension: a fast asset dashboard, batch regeneration and development-history export for your own Google Playground projects.",
+  "type": "module",
+  "license": "MIT",
+  "repository": "github:jbcom/playground-principal",
+  "scripts": {
+    "build": "node scripts/build.mjs",
+    "package": "node scripts/build.mjs --zip",
+    "test": "vitest run",
+    "check": "npm run build && npm test"
+  },
+  "devDependencies": {
+    "esbuild": "^0.28.2",
+    "jsdom": "^31.0.1",
+    "vitest": "^5.1.2"
+  },
+  "engines": {
+    "node": ">=22"
+  }
+}
