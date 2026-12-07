@@ -36,4 +36,43 @@ describe('runner', () => {
     expect(record.steps[0].finishedAt).toEqual(expect.any(String));
     expect(runner.running).toBe(false);
   });
+
+  it('fills again when the editor was still loading the old text', async () => {
+    const driver = await import('../src/frame/driver.js');
+    let reads = 0;
+    driver.readOpenAsset.mockImplementation(() => {
+      reads += 1;
+      return reads === 1 ? { usage: 'old', prompt: 'old' } : { usage: 'u', prompt: 'p' };
+    });
+    driver.generateOpenAsset.mockImplementationOnce(async () => {});
+    const assets = [{ assetId: '1', name: 'A', usage: 'u', prompt: 'p', versions: [{ variantId: 'v1' }] }];
+    const store = { state: { gameId: 'g', assets }, log: vi.fn() };
+    const api = { refreshAssets: vi.fn(async () => { assets[0] = { ...assets[0], versions: [{ variantId: 'v1' }, { variantId: 'v2' }] }; }) };
+    vi.useFakeTimers();
+    const pending = createRunner({ api, store }).run([{ currentName: 'A', assetId: '1', usage: 'u', prompt: 'p', generate: true }]);
+    await vi.runAllTimersAsync();
+    const record = await pending;
+    vi.useRealTimers();
+    expect(driver.fillOpenAsset).toHaveBeenCalledTimes(2);
+    expect(record.steps[0]).toMatchObject({ status: 'generated', newVariantIds: ['v2'] });
+    driver.readOpenAsset.mockImplementation(() => ({}));
+    driver.fillOpenAsset.mockClear();
+  });
+
+  it('fails a step whose generation left no new version and reverted the text', async () => {
+    const driver = await import('../src/frame/driver.js');
+    driver.readOpenAsset.mockImplementation(() => ({ usage: 'u', prompt: 'p' }));
+    driver.generateOpenAsset.mockImplementationOnce(async () => {});
+    const assets = [{ assetId: '1', name: 'A', usage: 'old', prompt: 'old', versions: [{ variantId: 'v1' }] }];
+    const store = { state: { gameId: 'g', assets }, log: vi.fn() };
+    vi.useFakeTimers();
+    const pending = createRunner({ api: { refreshAssets: vi.fn() }, store })
+      .run([{ currentName: 'A', assetId: '1', usage: 'u', prompt: 'p', generate: true }]);
+    await vi.runAllTimersAsync();
+    const record = await pending;
+    vi.useRealTimers();
+    expect(record.steps[0]).toMatchObject({ status: 'failed' });
+    expect(store.log).toHaveBeenCalledWith(expect.stringMatching(/probably refused/), expect.anything());
+    driver.readOpenAsset.mockImplementation(() => ({}));
+  });
 });

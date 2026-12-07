@@ -3,6 +3,7 @@ import { db } from './db.js';
 import { blockingMessage, fillOpenAsset, generateOpenAsset, openAsset, readOpenAsset, renameOpenAsset } from './driver.js';
 
 const SETTLE_MS = 1500;
+const FILL_ATTEMPTS = 3;
 const VERSION_POLL_ATTEMPTS = 10;
 const VERSION_POLL_MS = 3000;
 
@@ -30,11 +31,17 @@ export function createRunner({ api, store }) {
       store.log(`${step.currentName}: renamed to ${step.rename}`);
     }
     if (step.usage !== undefined || step.prompt !== undefined || step.style !== undefined) {
-      fillOpenAsset(step);
-      await sleep(SETTLE_MS, signal);
-      const shown = readOpenAsset();
-      if ((step.usage !== undefined && shown.usage !== step.usage) || (step.prompt !== undefined && shown.prompt !== step.prompt)) {
-        throw new Error('The editor did not take the new text');
+      const took = () => {
+        const shown = readOpenAsset();
+        return (step.usage === undefined || shown.usage === step.usage) && (step.prompt === undefined || shown.prompt === step.prompt);
+      };
+      // Right after switching assets the editor can still be loading the old text,
+      // which overwrites a fill made too early; fill again once it has settled.
+      for (let attempt = 0; attempt < FILL_ATTEMPTS; attempt += 1) {
+        fillOpenAsset(step);
+        await sleep(SETTLE_MS, signal);
+        if (took()) break;
+        if (attempt === FILL_ATTEMPTS - 1) throw new Error('The editor did not take the new text');
       }
     }
     if (!step.generate) {
@@ -50,7 +57,13 @@ export function createRunner({ api, store }) {
       if (fresh.length) return { status: 'generated', newVariantIds: fresh };
       await sleep(VERSION_POLL_MS, signal);
     }
-    return { status: 'generated, new version not listed yet', newVariantIds: [] };
+    // Playground drops a run it refuses (for example a Code of Conduct refusal) after
+    // the spinner ends, and reverts the asset's text, so no new version is a failure.
+    const after = findAsset(step);
+    const reverted = after && step.prompt !== undefined && after.prompt !== step.prompt;
+    throw new Error(reverted
+      ? 'No new version, and Playground reverted the look text: the prompt was probably refused'
+      : `No new version appeared within ${(VERSION_POLL_ATTEMPTS * VERSION_POLL_MS) / 1000} s of generating`);
   }
 
   return {
