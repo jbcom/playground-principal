@@ -24,8 +24,13 @@ describe('history', () => {
     const markdown = buildHistoryMarkdown({
       game: { title: 'Fist' },
       gameId: '3924644472818591936',
-      chatMessages: [{ role: 'ROLE_USER', text: 'make it inked', createTime: { seconds: 10 } }, { role: 'model', content: { unknown: 1 } }],
-      versions: [{ versionNumber: 3, createTime: { seconds: 20 } }],
+      chatMessages: [
+        { role: 2, text: 'inked it', gameDesignDocument: '{}', createdTime: '1970-01-01T00:00:30Z' },
+        { role: 1, text: 'make it inked', createdTime: { seconds: 10 } },
+        { role: 2, gamePublishedInfo: { versionNumber: 4, gameTitle: 'Fist' }, createdTime: '1970-01-01T00:00:40Z' },
+        { role: 'model', content: { unknown: 1 } },
+      ],
+      versions: [{ versionNumber: 3, createdTime: '1970-01-01T00:00:20Z' }],
       snapshots: [{ at: 't1', assets: [asset()] }, { at: 't2', assets: [asset({ usage: 'u2' })] }],
       runs: [{ startedAt: 't3', steps: [{ assetName: 'Hero', status: 'generated', newVariantIds: ['v9'] }] }],
       assets: [asset()],
@@ -36,6 +41,10 @@ describe('history', () => {
     expect(markdown).toContain('### user · 1970-01-01T00:00:10.000Z');
     expect(markdown).toContain('> make it inked');
     expect(markdown).toContain('"unknown": 1');
+    expect(markdown.indexOf('make it inked')).toBeLessThan(markdown.indexOf('inked it'));
+    expect(markdown).toContain('### agent · 1970-01-01T00:00:30.000Z');
+    expect(markdown).toContain('_Updated the game design document._');
+    expect(markdown).toContain('_Published version 4 as "Fist"._');
     expect(markdown).toContain('- v3 · 1970-01-01T00:00:20.000Z');
     expect(markdown).toContain('### t1 → t2');
     expect(markdown).toContain('- Hero: generated → `v9`');

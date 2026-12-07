@@ -24,9 +24,26 @@ function textOf(message) {
   return found ? found.trim() : '';
 }
 
+// Chat role enum from the editor bundle: 1 USER, 2 AGENT.
+const ROLES = { 1: 'user', 2: 'agent', USER: 'user', AGENT: 'agent' };
+
 function roleOf(message) {
-  const role = message?.role ?? message?.author ?? message?.sender ?? message?.messageRole ?? '';
-  return String(role).replace(/^(ROLE_|CHAT_MESSAGE_ROLE_)/, '').toLowerCase() || 'message';
+  const role = message?.role ?? message?.author ?? message?.sender ?? '';
+  return ROLES[role] || String(role).replace(/^(ROLE_|CHAT_MESSAGE_ROLE_)/, '').toLowerCase() || 'message';
+}
+
+const createdOf = (item) => item?.createdTime ?? item?.createTime ?? item?.createdAt ?? item?.timestamp;
+
+/** Lines describing a chat message; empty when it carries nothing readable. */
+function chatBody(message) {
+  const parts = [];
+  const text = textOf(message);
+  if (text) parts.push(quote(text));
+  if (message?.gameDesignDocument) parts.push('_Updated the game design document._');
+  const published = message?.gamePublishedInfo;
+  if (published) parts.push(`_Published version ${published.versionNumber ?? ''}${published.gameTitle ? ` as "${published.gameTitle}"` : ''}._`);
+  if (Array.isArray(message?.imageAssetUrls) && message.imageAssetUrls.length) parts.push(message.imageAssetUrls.map((url) => `- ${url}`).join('\n'));
+  return parts;
 }
 
 function fence(text) {
@@ -78,7 +95,7 @@ export function buildHistoryMarkdown({ game, gameId, chatMessages = [], versions
   if (versions.length) {
     lines.push('## Game versions', '');
     for (const version of versions) {
-      const when = timeOf(version.createTime ?? version.createdAt ?? version.timestamp);
+      const when = timeOf(createdOf(version));
       const label = version.versionNumber ?? version.version ?? version.id ?? '';
       const note = textOf(version) || version.description || version.title || '';
       lines.push(`- ${[label !== '' ? `v${label}` : '', when, note].filter(Boolean).join(' · ')}`);
@@ -88,11 +105,12 @@ export function buildHistoryMarkdown({ game, gameId, chatMessages = [], versions
 
   if (chatMessages.length) {
     lines.push('## Chat', '');
-    for (const message of chatMessages) {
-      const when = timeOf(message.createTime ?? message.createdAt ?? message.timestamp);
+    const ordered = [...chatMessages].sort((a, b) => (timeOf(createdOf(a)) || '').localeCompare(timeOf(createdOf(b)) || ''));
+    for (const message of ordered) {
+      const when = timeOf(createdOf(message));
       lines.push(`### ${roleOf(message)}${when ? ` · ${when}` : ''}`, '');
-      const text = textOf(message);
-      lines.push(text ? quote(text) : fence(JSON.stringify(message, null, 2)), '');
+      const body = chatBody(message);
+      lines.push(...(body.length ? body : [fence(JSON.stringify(message, null, 2))]).flatMap((part) => [part, '']));
     }
   }
 
