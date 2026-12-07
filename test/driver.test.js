@@ -64,8 +64,28 @@ describe('driver', () => {
     expect(document.querySelector('select').value).toBe('3D Cartoon');
   });
 
-  it('rejects a style the menu does not offer', () => {
-    expect(() => fillOpenAsset({ style: 'Oil paint' })).toThrow(/No style named/);
+  it('rejects a style the menu does not offer without touching any field', () => {
+    expect(() => fillOpenAsset({ usage: 'new usage', prompt: 'new look', style: 'Oil paint' })).toThrow(/No style named/);
+    expect(readOpenAsset()).toMatchObject({ usage: 'old usage', prompt: 'old look' });
+  });
+
+  it('does not mistake prompt text in the editor for a limit message', async () => {
+    fillOpenAsset({ prompt: 'shop icon for the upgrade to golden sword' });
+    expect(blockingMessage()).toBe('');
+    const generate = document.getElementById('gen');
+    generate.addEventListener('click', () => {
+      generate.querySelector('span').textContent = 'Generating...';
+      setTimeout(() => {
+        generate.querySelector('span').textContent = 'Generate again';
+      }, 20);
+    });
+    await generateOpenAsset({ timeoutMs: 2000 });
+  });
+
+  it('marks errors after the press so a run can halt', async () => {
+    const error = await generateOpenAsset({ timeoutMs: 50, startTimeoutMs: 50 }).catch((e) => e);
+    expect(error.message).toMatch(/generation to start/);
+    expect(error.afterPress).toBe(true);
   });
 
   it('renames through the editor controls', async () => {

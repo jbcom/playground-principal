@@ -137,24 +137,24 @@ export async function renameOpenAsset(newName, { signal } = {}) {
 export function fillOpenAsset({ usage, prompt, style }) {
   const editor = editorDialog();
   if (!editor) throw new Error('The asset editor is not open');
-  if (usage !== undefined) {
-    const field = fieldByLabel(editor, UI.usageLabel);
-    if (!field) throw new Error('Cannot find the usage field');
-    setNativeValue(field, usage);
-  }
-  if (prompt !== undefined) {
-    const field = fieldByLabel(editor, UI.lookLabel);
-    if (!field) throw new Error('Cannot find the look field');
-    setNativeValue(field, prompt);
-  }
+  // Resolve everything before changing anything, so a bad style never leaves half-edited text.
+  let styleSelect = null;
+  let styleValue = null;
   if (style !== undefined) {
-    const select = [...editor.querySelectorAll('select')].find((s) => s.options[0]?.textContent.trim() === UI.styleFirstOption);
-    if (!select) throw new Error('Cannot find the style menu');
+    styleSelect = [...editor.querySelectorAll('select')].find((s) => s.options[0]?.textContent.trim() === UI.styleFirstOption);
+    if (!styleSelect) throw new Error('Cannot find the style menu');
     const wanted = (matchStyleOption(style) || style).trim().toLowerCase();
-    const option = [...select.options].find((o) => !o.disabled && (o.value.toLowerCase() === wanted || o.textContent.trim().toLowerCase() === wanted));
+    const option = [...styleSelect.options].find((o) => !o.disabled && (o.value.toLowerCase() === wanted || o.textContent.trim().toLowerCase() === wanted));
     if (!option) throw new Error(`No style named "${style}"`);
-    setNativeValue(select, option.value);
+    styleValue = option.value;
   }
+  const usageField = usage !== undefined ? fieldByLabel(editor, UI.usageLabel) : null;
+  if (usage !== undefined && !usageField) throw new Error('Cannot find the usage field');
+  const lookField = prompt !== undefined ? fieldByLabel(editor, UI.lookLabel) : null;
+  if (prompt !== undefined && !lookField) throw new Error('Cannot find the look field');
+  if (usageField) setNativeValue(usageField, usage);
+  if (lookField) setNativeValue(lookField, prompt);
+  if (styleSelect) setNativeValue(styleSelect, styleValue);
 }
 
 export function readOpenAsset() {
@@ -177,33 +177,45 @@ function isGenerating(editor) {
 
 const BLOCKING = /usage limit|limit reached|out of (credits|generations)|try again later|upgrade to/i;
 
-/** Text of any limit or error dialog the editor is showing, else ''. */
+/**
+ * Text of any limit or error dialog Playground is showing, else ''. Dialogs
+ * holding form fields (the asset editor itself) are skipped: their text is
+ * asset names and prompts, not messages.
+ */
 export function blockingMessage() {
   for (const dialog of document.querySelectorAll('[role="dialog"], [role="alertdialog"], [role="alert"]')) {
-    if (!visible(dialog)) continue;
+    if (!visible(dialog) || dialog.querySelector('textarea, input, select')) continue;
     const text = dialog.textContent.replace(/\s+/g, ' ').trim();
     if (BLOCKING.test(text)) return text.slice(0, 300);
   }
   return '';
 }
 
-/** Presses Generate on the open asset and waits until the editor stops generating. */
-export async function generateOpenAsset({ signal, timeoutMs = 600000 } = {}) {
+/**
+ * Presses Generate on the open asset and waits until the editor stops
+ * generating. Any error raised after the press carries `afterPress: true`:
+ * a generation may still be running, so callers must not start another.
+ */
+export async function generateOpenAsset({ signal, timeoutMs = 600000, startTimeoutMs = 20000 } = {}) {
   const editor = editorDialog();
   const button = generateButton(editor);
   if (!button) throw new Error('Cannot find the Generate button');
   if (button.disabled) throw new Error('Generate is disabled: usage and look must both be filled');
   button.click();
-  await waitFor(() => isGenerating(editorDialog() || document) || blockingMessage() || null, { what: 'generation to start', timeoutMs: 20000, signal });
-  const blocked = blockingMessage();
-  if (blocked) throw new Error(`Playground stopped the request: ${blocked}`);
-  await waitFor(() => {
-    const blockedNow = blockingMessage();
-    if (blockedNow) return { blocked: blockedNow };
-    return isGenerating(editorDialog() || document) ? null : { blocked: '' };
-  }, { what: 'generation to finish', timeoutMs, signal }).then((result) => {
+  try {
+    await waitFor(() => isGenerating(editorDialog() || document) || blockingMessage() || null, { what: 'generation to start', timeoutMs: startTimeoutMs, signal });
+    const blocked = blockingMessage();
+    if (blocked) throw new Error(`Playground stopped the request: ${blocked}`);
+    const result = await waitFor(() => {
+      const blockedNow = blockingMessage();
+      if (blockedNow) return { blocked: blockedNow };
+      return isGenerating(editorDialog() || document) ? null : { blocked: '' };
+    }, { what: 'generation to finish', timeoutMs, signal });
     if (result.blocked) throw new Error(`Playground stopped the request: ${result.blocked}`);
-  });
+  } catch (error) {
+    error.afterPress = true;
+    throw error;
+  }
 }
 
 export { OWN_HOST_ID };

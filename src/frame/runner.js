@@ -72,7 +72,7 @@ export function createRunner({ api, store }) {
           if (signal.aborted) break;
           current = { index, total: steps.length, assetName: step.currentName };
           store.log(`[${index + 1}/${steps.length}] ${step.currentName}`);
-          const entry = { assetName: step.currentName, rename: step.rename, generate: step.generate, startedAt: new Date().toISOString() };
+          const entry = { assetName: step.currentName, assetId: step.assetId, rename: step.rename, generate: step.generate, startedAt: new Date().toISOString() };
           try {
             Object.assign(entry, await runStep(step, signal));
             store.log(`${step.currentName}: ${entry.status}${entry.newVariantIds.length ? ` (${entry.newVariantIds.join(', ')})` : ''}`);
@@ -80,8 +80,10 @@ export function createRunner({ api, store }) {
             entry.status = signal.aborted ? 'stopped' : 'failed';
             entry.error = error.message;
             store.log(`${step.currentName}: ${error.message}`, 'error');
-            if (blockingMessage() || /stopped the request/.test(error.message)) {
-              store.log('Playground reported a limit or error. The run has halted.', 'error');
+            if (error.afterPress || blockingMessage()) {
+              store.log(error.afterPress && !blockingMessage()
+                ? 'Generate was pressed and may still be running. The run has halted so two generations never overlap.'
+                : 'Playground reported a limit or error. The run has halted.', 'error');
               record.steps.push(entry);
               break;
             }

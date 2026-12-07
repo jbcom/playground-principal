@@ -31,13 +31,22 @@ window.addEventListener(
     event.stopImmediatePropagation();
     const body = event.data.__pp;
     if (body.id && pending.has(body.id)) {
-      const { resolve, reject } = pending.get(body.id);
+      const { resolve, reject, timer } = pending.get(body.id);
       pending.delete(body.id);
+      clearTimeout(timer);
       if (body.ok) resolve(body.result);
       else reject(new Error(body.error));
       return;
     }
     if (body.event) {
+      if (body.event === 'ready') {
+        // A fresh editor frame never answers calls made to the old one.
+        for (const [id, waiter] of pending) {
+          pending.delete(id);
+          clearTimeout(waiter.timer);
+          waiter.reject(new Error('The editor frame reloaded before answering'));
+        }
+      }
       events.push({ at: new Date().toISOString(), event: body.event });
       if (events.length > 50) events.shift();
       if (body.event === 'export') api.lastExport = body.data;
@@ -47,13 +56,24 @@ window.addEventListener(
   true,
 );
 
+// `run` lasts as long as the batch; history pages through chat and versions.
+const TIMEOUTS = { run: 0, history: 300000 };
+const DEFAULT_TIMEOUT = 60000;
+
 function call(op, args) {
   const target = editorWindow();
   if (!target) return Promise.reject(new Error('The Playground editor frame is not on this page'));
   counter += 1;
   const id = `pp-top-${Date.now().toString(36)}-${counter}`;
   return new Promise((resolve, reject) => {
-    pending.set(id, { resolve, reject });
+    const limit = TIMEOUTS[op] ?? DEFAULT_TIMEOUT;
+    const timer = limit
+      ? setTimeout(() => {
+        pending.delete(id);
+        reject(new Error(`${op} got no answer from the editor frame in ${limit / 1000} s; is the extension active there?`));
+      }, limit)
+      : 0;
+    pending.set(id, { resolve, reject, timer });
     target.postMessage({ __pp: { id, op, args } }, FRAME_ORIGIN);
   });
 }

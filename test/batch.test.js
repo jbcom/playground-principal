@@ -51,6 +51,25 @@ describe('planBatch', () => {
     expect(steps).toEqual([{ assetName: 'Hero', prompt: 'x', generate: true, assetId: '1', id: 'hero', currentName: 'Hero' }]);
   });
 
+  it('refuses renames onto a name that exists or that another entry uses', () => {
+    const villain = [...assets, { name: 'Villain', assetId: '3', id: 'villain', usage: 'u', prompt: 'p' }];
+    expect(planBatch(villain, [{ assetName: 'Hero', rename: 'villain', generate: false }, { assetName: 'Villain', prompt: 'x', generate: true }]).errors)
+      .toEqual(['"Hero": the new name "villain" is already used']);
+    expect(planBatch(assets, [{ assetName: 'Hero', rename: 'Sky', generate: false }, { assetName: 'Sky', rename: 'Hero', generate: false }]).errors).toHaveLength(2);
+    expect(planBatch(assets, [{ assetName: 'Hero', rename: 'Moon', generate: false }, { assetName: 'Sky', rename: 'moon', generate: false }]).errors)
+      .toEqual(['"Sky": the new name "moon" is already used']);
+    expect(planBatch(assets, [{ assetName: 'Hero', rename: 'Hero Inked', generate: false }]).errors).toEqual([]);
+  });
+
+  it('validates and normalizes styles before anything runs', () => {
+    expect(planBatch(assets, [{ assetName: 'Hero', style: 'Oil paint', prompt: 'x', generate: false }]).errors).toEqual(['"Hero": no style named "Oil paint"']);
+    expect(planBatch(assets, [{ assetName: 'Hero', style: 'three d cartoon', generate: false }]).steps[0].style).toBe('3D Cartoon');
+  });
+
+  it('refuses assets whose name is not unique', () => {
+    expect(planBatch([...assets, { name: 'Hero', assetId: '9' }], [{ assetName: 'Hero', generate: true }]).errors).toEqual(['"Hero" matches 2 assets']);
+  });
+
   it('allows a save-only change on an asset missing usage', () => {
     expect(planBatch(assets, [{ assetName: 'Sky', usage: 'backdrop', generate: false }]).errors).toEqual([]);
   });

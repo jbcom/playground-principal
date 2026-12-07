@@ -1,3 +1,5 @@
+import { matchStyleOption } from './styles.js';
+
 // Batch file format (README "Batch format"):
 //   [{ "assetName": "...", "usage": "...", "prompt": "...", "style": "...",
 //      "rename": "...", "generate": true }]
@@ -66,10 +68,17 @@ export function resolveAsset(assets, assetName) {
   return { error: `No asset named "${assetName}"` };
 }
 
-/** Checks every entry against the current asset list before anything runs. */
+/**
+ * Checks every entry against the current asset list before anything runs.
+ * The editor is driven by display name, so every name a step touches, before
+ * and after a rename, must stay unique for the whole batch.
+ */
 export function planBatch(assets, entries) {
   const steps = [];
   const errors = [];
+  const fold = (name) => name.toLowerCase();
+  const touched = new Set(entries.map((entry) => fold(entry.assetName)));
+  const renamedTo = new Set();
   for (const entry of entries) {
     const { asset, error } = resolveAsset(assets, entry.assetName);
     if (error) {
@@ -82,7 +91,25 @@ export function planBatch(assets, entries) {
       errors.push(`"${entry.assetName}": generating needs both usage and prompt`);
       continue;
     }
-    steps.push({ ...entry, assetId: asset.assetId, id: asset.id, currentName: asset.name });
+    const step = { ...entry, assetId: asset.assetId, id: asset.id, currentName: asset.name };
+    if (entry.style !== undefined) {
+      const option = matchStyleOption(entry.style);
+      if (!option) {
+        errors.push(`"${entry.assetName}": no style named "${entry.style}"`);
+        continue;
+      }
+      step.style = option;
+    }
+    if (entry.rename !== undefined && entry.rename !== asset.name) {
+      const target = fold(entry.rename);
+      const clash = assets.some((other) => other !== asset && fold(other.name) === target);
+      if (clash || renamedTo.has(target) || (touched.has(target) && target !== fold(asset.name))) {
+        errors.push(`"${entry.assetName}": the new name "${entry.rename}" is already used`);
+        continue;
+      }
+      renamedTo.add(target);
+    }
+    steps.push(step);
   }
   return { steps, errors };
 }

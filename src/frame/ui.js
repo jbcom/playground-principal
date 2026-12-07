@@ -313,12 +313,14 @@ export function createUi({ store, api, runner, announce }) {
     }
   }
 
-  function stepFor(asset, generate) {
+  /** A batch entry for one row's drafts, or null when a save has nothing to save. */
+  function entryFor(asset, generate) {
     const draft = draftFor(asset);
-    const step = { assetName: asset.name, currentName: asset.name, assetId: asset.assetId, id: asset.id, generate };
-    if (draft.name !== undefined && draft.name.trim() && draft.name.trim() !== asset.name) step.rename = draft.name.trim();
-    for (const field of ['usage', 'prompt', 'style']) if (draft[field] !== undefined && draft[field] !== '') step[field] = draft[field];
-    return step;
+    const entry = { assetName: asset.name, generate };
+    if (draft.name !== undefined && draft.name.trim() && draft.name.trim() !== asset.name) entry.rename = draft.name.trim();
+    for (const field of ['usage', 'prompt', 'style']) if (draft[field] !== undefined && draft[field] !== '') entry[field] = draft[field];
+    const changes = ['usage', 'prompt', 'style', 'rename'].some((field) => entry[field] !== undefined);
+    return generate || changes ? entry : null;
   }
 
   async function runSteps(steps, label) {
@@ -329,28 +331,24 @@ export function createUi({ store, api, runner, announce }) {
     const record = await runner.run(steps, { label });
     for (const entry of record.steps) {
       if (entry.status === 'saved' || entry.status.startsWith('generated')) {
-        const asset = state.assets.find((a) => a.name === (entry.rename || entry.assetName));
+        const asset = state.assets.find((a) => a.assetId === entry.assetId);
         if (asset) clearDraft(asset);
       }
     }
     renderTable();
   }
 
+  // Dashboard runs go through the same planner as batch files, so duplicate
+  // names, name clashes from renames and unknown styles are refused up front.
   async function runAssets(assets, generate) {
-    const steps = [];
-    for (const asset of assets) {
-      const step = stepFor(asset, generate);
-      const usage = step.usage ?? asset.usage;
-      const prompt = step.prompt ?? asset.prompt;
-      if (generate && (!usage.trim() || !prompt.trim())) {
-        store.log(`${asset.name}: generating needs both usage and look`, 'error');
-        continue;
-      }
-      if (!generate && !['usage', 'prompt', 'style', 'rename'].some((f) => step[f] !== undefined)) continue;
-      steps.push(step);
-    }
+    const entries = assets.map((asset) => entryFor(asset, generate)).filter(Boolean);
+    const { steps, errors } = planBatch(state.assets, entries);
+    errors.forEach((message) => store.log(message, 'error'));
+    const byName = new Map(assets.map((asset) => [asset.name, asset]));
+    const safe = steps.filter((step) => byName.get(step.currentName)?.assetId === step.assetId);
+    if (errors.length) store.log(`Skipped ${entries.length - safe.length} asset(s); see the messages above`, 'error');
     try {
-      await runSteps(steps, generate ? 'dashboard generate' : 'dashboard save');
+      await runSteps(safe, generate ? 'dashboard generate' : 'dashboard save');
     } catch (error) {
       store.log(error.message, 'error');
     }
