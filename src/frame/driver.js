@@ -84,17 +84,65 @@ function currentAssetName(root) {
   return root.querySelector(UI.nameDisplay)?.textContent.trim() ?? root.querySelector(UI.nameInput)?.value ?? '';
 }
 
+const LIST_ITEM_SELECTOR = 'button, [role="button"], [role="option"], li';
+
+// The editor's asset list scrolls inside its own panel, so an item can be rendered
+// but scrolled out of view (zero-size when clipped) or carry its name only as text.
+// Match the aria-label first, then the item's own text, without requiring it on screen.
 function sidebarItem(name) {
-  return [...document.querySelectorAll('[aria-label]')].find((el) => visible(el) && el.getAttribute('aria-label') === `${UI.selectAssetPrefix}${name}`);
+  const label = `${UI.selectAssetPrefix}${name}`;
+  const byLabel = [...document.querySelectorAll('[aria-label]')].find((el) => !isOwn(el) && el.getAttribute('aria-label').trim() === label);
+  if (byLabel) return byLabel;
+  return [...document.querySelectorAll(LIST_ITEM_SELECTOR)].find((el) => !isOwn(el) && !el.closest('tr') && el.textContent.trim() === name) || null;
+}
+
+function scrollableAncestor(el) {
+  for (let node = el?.parentElement; node && node !== document.body; node = node.parentElement) {
+    if (node.scrollHeight > node.clientHeight + 1) {
+      const overflow = getComputedStyle(node).overflowY;
+      if (overflow === 'auto' || overflow === 'scroll') return node;
+    }
+  }
+  return null;
+}
+
+/** Scrolls the editor's asset list until the named item is rendered; returns it or null. */
+async function findInAssetList(name, signal) {
+  const found = sidebarItem(name);
+  if (found) return found;
+  const anyItem = [...document.querySelectorAll('[aria-label]')].find((el) => !isOwn(el) && el.getAttribute('aria-label').startsWith(UI.selectAssetPrefix));
+  const list = scrollableAncestor(anyItem);
+  if (!list) return null;
+  list.scrollTop = 0;
+  for (let i = 0; i < 200 && !signal?.aborted; i += 1) {
+    await new Promise((resolve) => setTimeout(resolve, 60));
+    const item = sidebarItem(name);
+    if (item) return item;
+    if (list.scrollTop + list.clientHeight >= list.scrollHeight - 1) break;
+    list.scrollTop += Math.max(40, list.clientHeight * 0.8);
+  }
+  return sidebarItem(name);
+}
+
+/** Names the asset-list entries the page currently renders, for timeout messages. */
+function listedNames() {
+  const labels = [...document.querySelectorAll('[aria-label]')]
+    .filter((el) => !isOwn(el) && el.getAttribute('aria-label').startsWith(UI.selectAssetPrefix))
+    .map((el) => el.getAttribute('aria-label').slice(UI.selectAssetPrefix.length));
+  return labels.length ? labels.slice(0, 5).join(', ') + (labels.length > 5 ? ` and ${labels.length - 5} more` : '') : 'none labelled';
 }
 
 function libraryEditButton(name) {
+  // Rows below the fold are still rendered; the edit button may only exist on hover,
+  // and clicking the row's name cell opens the same editor.
   for (const row of document.querySelectorAll('tr')) {
-    if (!visible(row)) continue;
-    const cells = [...row.querySelectorAll('td')].map((td) => td.textContent.trim());
-    if (!cells.includes(name)) continue;
-    const button = row.querySelector(`button[title="${UI.editAssetTitle}"]`);
-    if (button) return button;
+    if (isOwn(row)) continue;
+    const cells = [...row.querySelectorAll('td')];
+    const nameCell = cells.find((td) => td.textContent.trim() === name);
+    if (!nameCell) continue;
+    const target = row.querySelector(`button[title="${UI.editAssetTitle}"]`) || nameCell;
+    target.scrollIntoView?.({ block: 'nearest' });
+    return target;
   }
   return null;
 }
@@ -114,7 +162,9 @@ export async function openAsset(name, { signal } = {}) {
     editor = await waitFor(editorDialog, { what: 'the asset editor', signal });
   }
   if (currentAssetName(editor) !== name) {
-    const item = await waitFor(() => sidebarItem(name), { what: `"${name}" in the editor list`, signal });
+    const item = (await findInAssetList(name, signal))
+      || await waitFor(() => sidebarItem(name), { what: `"${name}" in the editor list (listed: ${listedNames()})`, signal });
+    item.scrollIntoView?.({ block: 'nearest' });
     item.click();
     await waitFor(() => (currentAssetName(editorDialog() || document) === name ? true : null), { what: `the editor to show "${name}"`, signal });
   }
