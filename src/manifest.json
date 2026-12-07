@@ -3,7 +3,7 @@
   "name": "Playground Principal",
   "short_name": "Principal",
   "description": "Unofficial. Asset dashboard, batch regeneration and history export for your own Google Playground projects.",
-  "version": "0.0.0",
+  "version": "1.0.0",
   "minimum_chrome_version": "111",
   "icons": {
     "16": "icons/16.png",
@@ -13,15 +13,23 @@
   },
   "content_scripts": [
     {
-      "matches": ["https://gamegen.playground.google/*"],
-      "js": ["frame.js"],
+      "matches": [
+        "https://gamegen.playground.google/*"
+      ],
+      "js": [
+        "frame.js"
+      ],
       "run_at": "document_start",
       "all_frames": true,
       "world": "MAIN"
     },
     {
-      "matches": ["https://playground.google/*"],
-      "js": ["top.js"],
+      "matches": [
+        "https://playground.google/*"
+      ],
+      "js": [
+        "top.js"
+      ],
       "run_at": "document_start",
       "world": "MAIN"
     }
