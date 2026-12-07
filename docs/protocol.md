@@ -43,7 +43,11 @@ From the bundle's mapping functions:
 - `servingUrl` / `imageUrl` / `url`: the current image
 - `variants[]`: `{ variantId, servingUrl|imageUrl|url, metadata }` (the version strip), or `candidates[]` with `assetId` in older records
 
-The selected version is inferred by matching the top-level image URL against `variants[]` (`selectedBy: "url-match"`). This still needs confirming against a live response, and the raw record is exported so it can be.
+Checked live on 2026-12-07 (94 assets, 258 versions): each entry has exactly `assetId`, `imageUrl`, `servingUrl`, `selectedVariantId`, `variants[]` (`variantId`, `imageUrl`, `servingUrl`) and `assetDefinition` (`id`, `name`, `prompt`, `description`, `usage`, `aspectRatio`, `chromaKey`, `artStyleV2`, `mediaTypeV2`). The server sends `selectedVariantId` (`selectedBy: "server"`), and the URL match is only a fallback. The enums arrive as numbers:
+
+- `mediaTypeV2`: 1 image, 2 spritesheet, 3 sound, 4 music, 5 image background, 6 image other, 7 character 3D, 8 model 3D
+- `artStyleV2`: 1 pixel, 2 cartoon, 3 watercolor, 4 anime, 5 chibi, 6 fantasy, 7 cinematic, 8 comics, 9 claymation, 10 cozy wholesome, 11 gritty horror, 12 isometric sim, 13 hand sketched, 14 lo-fi crude, 15 modern vector, 16 cyberpunk neon, 17 low poly, 18 noir, 19 glassmorphism, 20 graffiti street, 21 3D cartoon, 22 photorealistic, 23 other
+- `aspectRatio`: 1 1:1, 2 16:9, 3 9:16, 4 4:3, 5 3:2
 
 `ListGameVersionsUi` returns `{ versions[], nextPageToken }`; versions carry `versionNumber`. `ListGameChatMessagesUi` returns `{ chatMessages[], nextPageToken }`.
 

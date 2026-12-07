@@ -30,7 +30,7 @@ describe('normalizeAsset', () => {
       prompt: 'Inked hero in a red jacket',
       style: 'comics',
       type: 'spritesheet',
-      aspectRatio: '1 1',
+      aspectRatio: '1:1',
     });
     expect(asset.raw).toBe(raw);
   });
@@ -55,6 +55,12 @@ describe('normalizeAsset', () => {
     expect(idString('3924644472818591936')).toBe('3924644472818591936');
     expect(idString({ low: 1, high: 1 })).toBe(String(2 ** 32 + 1));
     expect(idString(undefined)).toBe('');
+  });
+
+  it('labels the numeric enums the live API sends', () => {
+    const asset = normalizeAsset({ assetDefinition: { name: 'Subway', mediaTypeV2: 5, artStyleV2: 8, aspectRatio: 2 }, selectedVariantId: 'x', variants: [{ variantId: 'x' }] });
+    expect(asset).toMatchObject({ type: 'image background', style: 'comics', aspectRatio: '16:9', selectedVariantId: 'x', selectedBy: 'server' });
+    expect(normalizeAsset({ assetDefinition: { artStyleV2: 21, mediaTypeV2: 99 } })).toMatchObject({ style: 'three d cartoon', type: '#99' });
   });
 
   it('labels enums', () => {
